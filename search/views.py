@@ -1,5 +1,4 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
 import hashlib
 import random
 from urllib.parse import urlencode
@@ -10,7 +9,6 @@ from django.db.models import Max
 from django.http import Http404, QueryDict
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.models import UserProfile
@@ -257,8 +255,7 @@ def _top_picks(count=3):
 
 
 def _nearby_top_picks(profile, count=3):
-    """Select nearby Grade-A places, rotating the saved place IDs every 24 hours."""
-    now = timezone.now()
+    """Keep the selected Grade-A places stable for the user's current location."""
     location_key = hashlib.sha256(
         (
             f"{profile.last_location_latitude:.4f},"
@@ -316,14 +313,9 @@ def _nearby_top_picks(profile, count=3):
 
     selected_ids = profile.top_picks_place_ids or []
     location_changed = location_key != profile.top_picks_location_key
-    rotation_due = (
-        profile.top_picks_selected_at is None
-        or now - profile.top_picks_selected_at >= timedelta(hours=24)
-        or location_changed
-    )
     candidate_ids = {pick["google"].get("id") for pick in candidates}
 
-    if not rotation_due and set(selected_ids).issubset(candidate_ids):
+    if not location_changed and selected_ids and set(selected_ids).issubset(candidate_ids):
         selected = [
             next(pick for pick in candidates if pick["google"].get("id") == place_id)
             for place_id in selected_ids
@@ -336,12 +328,10 @@ def _nearby_top_picks(profile, count=3):
     pool = alternatives or candidates
     selected = random.sample(pool, min(count, len(pool)))
     profile.top_picks_place_ids = [pick["google"].get("id") for pick in selected]
-    profile.top_picks_selected_at = now
     profile.top_picks_location_key = location_key
     profile.save(
         update_fields=[
             "top_picks_place_ids",
-            "top_picks_selected_at",
             "top_picks_location_key",
         ]
     )
