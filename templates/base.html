@@ -12,6 +12,7 @@
   {% block extra_head %}{% endblock %}
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Krona+One&family=Lexend:wght@300;400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600&display=swap">
   <link rel="stylesheet" href="{% static 'search/theme.css' %}?v=4">
+  <link rel="stylesheet" href="{% static 'assistant/chat.css' %}">
   <script>window.__theme=function(){try{var t=localStorage.getItem('theme');if(t)return t}catch(e){}var m=document.cookie.match(/(?:^|; )theme=(\w+)/);return m?m[1]:'light'};(function(){if(window.__theme()==='dark')document.documentElement.setAttribute('data-theme','dark')})();</script>
 </head>
 <body>
@@ -23,6 +24,9 @@
         <a href="{% url 'search:home' %}"{% if view == 'search:home' %} aria-current="page"{% endif %}>Top picks</a>
         <a href="{% url 'search:index' %}"{% if view == 'search:index' or view == 'search:restaurant_detail' %} aria-current="page"{% endif %}>Search</a>
         {% if user.is_authenticated %}
+          {% if user.is_superuser %}
+            <a href="{% url 'accounts:admin_dashboard' %}"{% if view == 'accounts:admin_dashboard' or view == 'accounts:admin_user_detail' %} aria-current="page"{% endif %}>Admin</a>
+          {% endif %}
           <a href="{% url 'accounts:profile' %}"{% if view == 'accounts:profile' %} aria-current="page"{% endif %}>Profile</a>
           <a href="{% url 'accounts:view_profile' user.username %}"{% if view == 'accounts:view_profile' %} aria-current="page"{% endif %}>{{ user.username }}</a>
           <form class="nav-form" method="post" action="{% url 'accounts:logout' %}">
@@ -79,6 +83,7 @@
     Data from <a href="https://opendata.cityofnewyork.us/">NYC Open Data</a>.
   </footer>
   {% block scripts %}{% endblock %}
+  {% include "assistant/widget.html" %}
 <button type="button" class="to-top" id="to-top" aria-label="Back to top" title="Back to top"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
 <script>
   (function () {

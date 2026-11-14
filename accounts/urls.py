@@ -23,6 +23,12 @@ class ProfileLoginView(LoginView):
 
 urlpatterns = [
     path("location/", views.capture_location, name="capture_location"),
+    path("admin-dashboard/", views.admin_dashboard, name="admin_dashboard"),
+    path(
+        "admin-dashboard/users/<int:user_id>/",
+        views.admin_user_detail,
+        name="admin_user_detail",
+    ),
     path("profile/", views.profile, name="profile"),
     path("profile/<str:username>/", views.view_profile, name="view_profile"),
     path("signup/", views.signup, name="signup"),

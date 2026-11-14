@@ -3,10 +3,12 @@ from django.db import models
 
 
 class PlaceEnrichment(models.Model):
-    """Google Places (New) data cached for one restaurant, keyed by CAMIS.
+    """Google Places (New) data cached for one Find food pin.
 
-    A row is created the first time a restaurant is enriched and overwritten on
-    each manual refresh. There is no automatic expiry.
+    Keyed by the same (kind, key) identity as CommunitySubject. For DOHMH
+    restaurants, ``camis`` is also stored so older callers can still look up
+    by inspection id. Rows are overwritten on each manual refresh; there is
+    no automatic expiry.
     """
 
     PRICE_LEVEL_LABELS = {
@@ -17,7 +19,9 @@ class PlaceEnrichment(models.Model):
         "PRICE_LEVEL_VERY_EXPENSIVE": "$$$$",
     }
 
-    camis = models.CharField(max_length=20, unique=True, db_index=True)
+    kind = models.CharField(max_length=32, db_index=True)
+    key = models.CharField(max_length=512)
+    camis = models.CharField(max_length=20, blank=True, db_index=True)
     place_id = models.CharField(max_length=255, blank=True)
     display_name = models.CharField(max_length=255, blank=True)
     formatted_address = models.CharField(max_length=512, blank=True)
@@ -36,9 +40,15 @@ class PlaceEnrichment(models.Model):
     class Meta:
         verbose_name = "place enrichment"
         verbose_name_plural = "place enrichments"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "key"], name="community_enrichment_kind_key"
+            ),
+        ]
 
     def __str__(self):
-        return f"{self.display_name or self.camis} ({self.place_id})"
+        label = self.display_name or self.camis or self.key
+        return f"{label} ({self.place_id})"
 
     @property
     def price_level_display(self):
@@ -115,6 +125,20 @@ class UserComment(models.Model):
     subject = models.ForeignKey(
         CommunitySubject, related_name="comments", on_delete=models.CASCADE
     )
+    parent = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        related_name="replies",
+        on_delete=models.CASCADE,
+    )
+    google_review = models.ForeignKey(
+        PlaceReview,
+        null=True,
+        blank=True,
+        related_name="user_comments",
+        on_delete=models.SET_NULL,
+    )
     user_id = models.PositiveIntegerField()
     text = models.TextField()
     created_at = models.DateTimeField(auto_now_add=True)
@@ -129,6 +153,13 @@ class UserComment(models.Model):
 class UserPhoto(models.Model):
     subject = models.ForeignKey(
         CommunitySubject, related_name="photos", on_delete=models.CASCADE
+    )
+    comment = models.ForeignKey(
+        UserComment,
+        null=True,
+        blank=True,
+        related_name="photos",
+        on_delete=models.CASCADE,
     )
     user_id = models.PositiveIntegerField()
     image = models.ImageField(upload_to="community/")
@@ -169,3 +200,32 @@ class LocationLookup(models.Model):
 
     def __str__(self):
         return f"{self.kind}:{self.key} ({'found' if self.found else 'not found'})"
+
+
+class RecommendationFeedback(models.Model):
+    """A user's Like (+1) or Not interested (-1) on a Top picks restaurant.
+
+    Name and cuisine are copied from the inspection data when the button is
+    pressed, so scoring can use them without a cross-database join.
+    """
+
+    LIKE = 1
+    NOT_INTERESTED = -1
+    VALUE_CHOICES = [(LIKE, "Like"), (NOT_INTERESTED, "Not interested")]
+
+    user_id = models.PositiveIntegerField()
+    camis = models.CharField(max_length=32)
+    name = models.CharField(max_length=255, blank=True)
+    cuisine = models.CharField(max_length=255, blank=True)
+    value = models.SmallIntegerField(choices=VALUE_CHOICES)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["user_id", "camis"], name="community_feedback_user_camis"
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.user_id} {self.get_value_display()} {self.camis}"
